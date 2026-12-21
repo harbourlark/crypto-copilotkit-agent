@@ -1,7 +1,8 @@
 {
   "name": "crypto-copilotkit-agent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Strict TypeScript CopilotKit Runtime and React Generative UI starter for live crypto market data across 10 exchanges via Siebly SDKs, with Hyperliquid funding, order books, candles, vault positions and dry-run order previews",
+  "author": "harbourlark",
   "type": "module",
   "license": "MIT",
   "main": "./dist/index.js",
@@ -14,11 +15,23 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
+  "files": [
+    "dist",
+    "!dist/smoke.js",
+    "!dist/smoke.d.ts",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm run build",
     "start": "node dist/server.js",
     "dev": "tsc && node dist/server.js",
     "smoke": "tsc && node dist/smoke.js"
@@ -42,11 +55,18 @@
     "ai-agent",
     "typescript",
     "crypto",
+    "crypto-exchange-api",
     "hyperliquid",
+    "hyperliquid-api",
+    "hyperliquid-sdk",
+    "hyperliquid-typescript-sdk",
+    "hyperliquid-javascript-sdk",
     "funding-rates",
     "orderbook",
     "websocket",
     "binance",
+    "binance-api",
+    "binance-typescript-sdk",
     "bybit",
     "okx",
     "bitget",

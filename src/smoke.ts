@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import {
   compareCryptoPricesAction,
@@ -9,11 +10,28 @@ import {
   listSupportedExchangesAction,
   previewHyperliquidOrderAction,
 } from './actions.js';
+import { clearClientCache, getHyperliquidClient, getPublicClient, publicClientCacheSize } from './clients.js';
 import { streamHyperliquidAllMids } from './market.js';
 import { COPILOTKIT_ENDPOINT, createCryptoCopilotServer } from './server.js';
+import {
+  dedupeExchanges,
+  normalizeCoins,
+  validatePositiveNumber,
+  validateRange,
+  validateSymbol,
+} from './validation.js';
 import { OpenAIAdapter } from '@copilotkit/runtime';
 import OpenAI from 'openai';
-import { ALL_EXCHANGES, type CompareTickersResult, type ExchangeDescriptor, type HyperliquidCandle, type HyperliquidClearinghouseState, type HyperliquidFundingRow, type HyperliquidL2Book, type HyperliquidOrderPreview } from './types.js';
+import {
+  ALL_EXCHANGES,
+  type CompareTickersResult,
+  type ExchangeDescriptor,
+  type HyperliquidCandle,
+  type HyperliquidClearinghouseState,
+  type HyperliquidFundingRow,
+  type HyperliquidL2Book,
+  type HyperliquidOrderPreview,
+} from './types.js';
 
 const HLP_VAULT = '0xdfc24b077bc1425ad1dea75bcb6f8158e10df303';
 let failures = 0;
@@ -31,8 +49,62 @@ async function step(label: string, fn: () => Promise<void>): Promise<void> {
   }
 }
 
+function throws(fn: () => unknown): boolean {
+  try {
+    fn();
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 async function main(): Promise<void> {
   console.log('crypto-copilotkit-agent smoke test (live mainnet, no keys)\n');
+
+  await step('0a. lazy client cache reuse and clear', async () => {
+    clearClientCache();
+    const hl1 = getHyperliquidClient(false);
+    const hl2 = getHyperliquidClient(false);
+    const hlTest = getHyperliquidClient(true);
+    const bn1 = getPublicClient('binance');
+    const bn2 = getPublicClient('binance');
+    const reused = hl1 === hl2 && hl1 !== hlTest && bn1 === bn2 && publicClientCacheSize() === 3;
+    clearClientCache();
+    check('0a. client cache reuse and clear', reused && publicClientCacheSize() === 0, 'size after clear=' + publicClientCacheSize());
+  });
+
+  await step('0b. input validation and exchange deduplication', async () => {
+    const symOk = validateSymbol('btc-usdt') === 'BTC' && validateSymbol('eth_perp') === 'ETH';
+    const deduped = dedupeExchanges(['hyperliquid', 'binance', 'hyperliquid', 'okx']);
+    const coins = normalizeCoins(['btc', 'ETH-PERP', 'btc']);
+    const rejects =
+      throws(() => validateSymbol('')) &&
+      throws(() => validateSymbol('BTC/USD!')) &&
+      throws(() => validateRange(0, 1, 100, 'depth')) &&
+      throws(() => validatePositiveNumber(-5, 'notionalUsd')) &&
+      throws(() => dedupeExchanges([]));
+    check(
+      '0b. validation, dedupe and 5 rejection checks',
+      symOk && deduped.length === 3 && coins?.length === 2 && rejects,
+      'deduped=' + deduped.join(',') + ' coins=' + coins?.join(','),
+    );
+  });
+
+  await step('0c. CLI --help, --version and unknown flag exit 2', async () => {
+    const helpOut = execFileSync(process.execPath, ['dist/server.js', '--help'], { encoding: 'utf8' });
+    const verOut = execFileSync(process.execPath, ['dist/server.js', '--version'], { encoding: 'utf8' }).trim();
+    let badExitCode = 0;
+    try {
+      execFileSync(process.execPath, ['dist/server.js', '--bogus-flag'], { stdio: 'pipe' });
+    } catch (err: unknown) {
+      badExitCode = (err as { status?: number }).status ?? -1;
+    }
+    check(
+      '0c. CLI flags',
+      helpOut.includes('crypto-copilotkit-agent') && /^\d+\.\d+\.\d+/.test(verOut) && badExitCode === 2,
+      'version=' + verOut + ' badExit=' + badExitCode,
+    );
+  });
 
   await step('1. CopilotRuntime HTTP endpoint', async () => {
     // The runtime info route needs a real service adapter to register its default agent.
@@ -57,6 +129,13 @@ async function main(): Promise<void> {
       const exchanges = await fetch(base + '/api/exchanges');
       const list: ExchangeDescriptor[] = await exchanges.json();
       check('1c. /api/exchanges', list.length === 10, list.length + ' exchanges');
+      const preflight = await fetch(base + COPILOTKIT_ENDPOINT, { method: 'OPTIONS' });
+      const missing = await fetch(base + '/does-not-exist');
+      check(
+        '1d. CORS OPTIONS preflight and 404',
+        preflight.status === 204 && preflight.headers.get('access-control-allow-origin') === '*' && missing.status === 404,
+        'options=' + preflight.status + ' missing=' + missing.status,
+      );
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
