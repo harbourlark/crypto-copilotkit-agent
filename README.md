@@ -5,7 +5,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 
-Strict TypeScript starter for [CopilotKit](https://github.com/CopilotKit/CopilotKit) that gives your copilot live crypto market data across 10 exchanges, with Hyperliquid as the flagship venue. It ships seven typed CopilotKit Runtime backend actions, a hardened Node HTTP server exposing `/api/copilotkit` with CORS and CLI flags, lazy cached Siebly SDK REST clients, input validation, and React Generative UI hooks that render each tool result directly inside the chat.
+Strict TypeScript starter for [CopilotKit](https://github.com/CopilotKit/CopilotKit) that gives your copilot live crypto market data across 10 exchanges, with Hyperliquid as the flagship venue. It ships nine typed CopilotKit Runtime backend actions, a pure zero-network `crypto-copilotkit-agent/analytics` subpath, a hardened Node HTTP server exposing `/api/copilotkit` with CORS and CLI flags, lazy cached Siebly SDK REST clients, input validation, and React Generative UI hooks that render each tool result directly inside the chat.
 
 All exchange transport, request signing, types, and WebSocket handling come from the typed [Siebly](https://siebly.io) exchange SDKs ([siebly.com](https://siebly.com) | [docs.siebly.com](https://docs.siebly.com/) | [Hyperliquid docs](https://docs.siebly.com/hyperliquid/)). There are no hardcoded exchange URLs and no raw HTTP calls to exchanges anywhere in this repository.
 
@@ -14,7 +14,7 @@ All exchange transport, request signing, types, and WebSocket handling come from
 ```text
 +-------------------------------------------------------------------+
 | React Frontend (@copilotkit/react-core + crypto-copilotkit-agent/react)
-|   - useCryptoGenerativeUI() renders typed cards for all 7 actions
+|   - useCryptoCopilotTools() renders typed cards for all 9 actions
 +---------------------------------+---------------------------------+
                                   | POST /api/copilotkit (CORS enabled)
                                   v
@@ -23,7 +23,7 @@ All exchange transport, request signing, types, and WebSocket handling come from
 |   - CopilotRuntime + OpenAIAdapter (or ExperimentalEmptyAdapter)  |
 |   - GET /health, GET /api/exchanges, POST /api/copilotkit         |
 +---------------------------------+---------------------------------+
-                                  | 7 typed CopilotKit actions (src/actions.ts)
+                                  | 9 typed CopilotKit actions (src/actions.ts + src/analytics.ts)
                                   v
 +-------------------------------------------------------------------+
 | Market Layer + Validation + Lazy Client Cache                     |
@@ -41,7 +41,9 @@ All exchange transport, request signing, types, and WebSocket handling come from
 | Action | Example prompt | What it returns |
 | --- | --- | --- |
 | `compareCryptoPrices` | "Compare BTC across every exchange" | Best bid, ask, mid, spread (bps), and latency across all 10 exchanges |
+| `analyseCrossExchangeSpread` | "Where is BTC cheapest to buy and highest to sell across all 10 exchanges?" | Cheapest ask venue, highest bid venue, cross-exchange spread (bps), dispersion (bps), and per-venue deviations |
 | `getHyperliquidFunding` | "Show Hyperliquid funding rates for BTC, ETH, SOL, and HYPE" | 1h funding rate, annualised APR %, mark/oracle prices, open interest, and 24h notional volume |
+| `analyseHyperliquidFundingExtremes` | "Rank the most extreme Hyperliquid funding rates right now" | Highest positive and most negative annualised funding markets with market-wide counts and average APR |
 | `getHyperliquidOrderbook` | "Show me the Hyperliquid L2 book for ETH" | Normalised L2 bids, asks, best bid/ask, and spread (bps) |
 | `getHyperliquidCandles` | "Fetch 24 hourly BTC candles on Hyperliquid" | OHLCV candles and trade counts for any supported interval |
 | `getHyperliquidPositions` | "Inspect the HLP vault positions on Hyperliquid" | Read-only clearinghouse equity, margin used, withdrawable balance, and open positions |
@@ -77,7 +79,7 @@ CLI options:
 
 HTTP endpoints:
 
-- `POST /api/copilotkit`: CopilotKit Runtime GraphQL/JSON endpoint with all 7 crypto actions
+- `POST /api/copilotkit`: CopilotKit Runtime GraphQL/JSON endpoint with all 9 crypto actions
 - `GET /api/exchanges`: JSON list of all 10 supported exchanges and their Siebly SDKs
 - `GET /health`: health check returning active adapter name and registered action names
 
@@ -104,14 +106,30 @@ const stream = await streamHyperliquidAllMids({
 stream.close();
 ```
 
+### Pure zero-network analytics (`crypto-copilotkit-agent/analytics`)
+
+```ts
+import {
+  computeOrderBookImbalance,
+  summariseCrossExchangeSpread,
+  summariseCandles,
+  rankHyperliquidFundingExtremes,
+} from 'crypto-copilotkit-agent/analytics';
+
+const imbalance = computeOrderBookImbalance(orderbook, 10);
+const spreadSummary = summariseCrossExchangeSpread(comparison);
+const candleSummary = summariseCandles(candles);
+const fundingExtremes = rankHyperliquidFundingExtremes(fundingRows, 5);
+```
+
 ### Frontend (React + CopilotKit)
 
 ```tsx
 import { CopilotKit } from '@copilotkit/react-core';
-import { useCryptoGenerativeUI } from 'crypto-copilotkit-agent/react';
+import { useCryptoCopilotTools } from 'crypto-copilotkit-agent/react';
 
 function TradingCopilot() {
-  useCryptoGenerativeUI();
+  useCryptoCopilotTools();
   return null;
 }
 

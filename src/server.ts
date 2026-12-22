@@ -101,7 +101,7 @@ Options:
   --version, -v     Print package version
 
 Endpoints:
-  POST /api/copilotkit   CopilotKit Runtime endpoint (7 crypto actions)
+  POST /api/copilotkit   CopilotKit Runtime endpoint (9 crypto actions)
   GET  /api/exchanges    List all 10 supported Siebly exchange SDKs
   GET  /health           Health check and active adapter status
 `);

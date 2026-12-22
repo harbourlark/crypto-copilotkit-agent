@@ -1,5 +1,6 @@
 import { createElement, type ReactElement } from 'react';
 import { useCopilotAction, useCopilotReadable } from '@copilotkit/react-core';
+import type { CrossExchangeSpreadSummary, FundingExtremesSummary } from './analytics.js';
 import type {
   CompareTickersResult,
   ExchangeDescriptor,
@@ -15,7 +16,9 @@ import type { CryptoActionName } from './actions.js';
 /** The JSON each backend action returns, keyed by action name. */
 export interface CryptoActionResults {
   compareCryptoPrices: CompareTickersResult;
+  analyseCrossExchangeSpread: CrossExchangeSpreadSummary;
   getHyperliquidFunding: HyperliquidFundingRow[];
+  analyseHyperliquidFundingExtremes: FundingExtremesSummary;
   getHyperliquidOrderbook: HyperliquidL2Book;
   getHyperliquidCandles: HyperliquidCandle[];
   getHyperliquidPositions: HyperliquidClearinghouseState;
@@ -57,10 +60,27 @@ export const defaultCryptoRenderers: { [K in CryptoActionName]: CryptoToolRender
           ...result.tickers.map((t) => t.exchange + ': ' + fmt(t.midPrice) + ' (' + fmt(t.spreadBps) + ' bps)'),
           ...result.errors.map((e) => e.exchange + ': ' + e.message),
         ]),
+  analyseCrossExchangeSpread: ({ status, result }) =>
+    !result
+      ? card('Analysing cross-exchange spread', [status])
+      : card(result.symbol + ' spread across ' + result.exchangeCount + ' exchanges', [
+          'Mean mid: ' + fmt(result.meanMidPrice),
+          'Cheapest ask: ' + (result.cheapestAsk ? result.cheapestAsk.exchange + ' @ ' + fmt(result.cheapestAsk.price) : 'n/a'),
+          'Highest bid: ' + (result.highestBid ? result.highestBid.exchange + ' @ ' + fmt(result.highestBid.price) : 'n/a'),
+          'Cross spread: ' + fmt(result.crossSpreadBps) + ' bps | Dispersion: ' + fmt(result.dispersionBps) + ' bps',
+        ]),
   getHyperliquidFunding: ({ status, result }) =>
     !result
       ? card('Loading funding', [status])
       : card('Hyperliquid funding', result.map((r) => r.coin + ': ' + fmt(r.fundingRateAnnualisedPct) + '% APR, mark ' + fmt(r.markPrice))),
+  analyseHyperliquidFundingExtremes: ({ status, result }) =>
+    !result
+      ? card('Ranking Hyperliquid funding extremes', [status])
+      : card('Hyperliquid funding extremes (' + result.evaluatedCount + ' markets)', [
+          'Positive: ' + result.positiveCount + ' | Negative: ' + result.negativeCount + ' | Mean APR: ' + fmt(result.meanAnnualisedPct) + '%',
+          ...result.highestPositive.slice(0, 3).map((r) => 'High ' + r.coin + ': ' + fmt(r.fundingRateAnnualisedPct) + '% APR'),
+          ...result.mostNegative.slice(0, 3).map((r) => 'Low ' + r.coin + ': ' + fmt(r.fundingRateAnnualisedPct) + '% APR'),
+        ]),
   getHyperliquidOrderbook: ({ status, result }) =>
     !result
       ? card('Loading order book', [status])
@@ -105,7 +125,9 @@ function useRenderBackendAction<K extends CryptoActionName>(name: K, renderer: C
 export function useCryptoCopilotTools(overrides: CryptoToolRenderers = {}): void {
   const r = { ...defaultCryptoRenderers, ...overrides };
   useRenderBackendAction('compareCryptoPrices', r.compareCryptoPrices);
+  useRenderBackendAction('analyseCrossExchangeSpread', r.analyseCrossExchangeSpread);
   useRenderBackendAction('getHyperliquidFunding', r.getHyperliquidFunding);
+  useRenderBackendAction('analyseHyperliquidFundingExtremes', r.analyseHyperliquidFundingExtremes);
   useRenderBackendAction('getHyperliquidOrderbook', r.getHyperliquidOrderbook);
   useRenderBackendAction('getHyperliquidCandles', r.getHyperliquidCandles);
   useRenderBackendAction('getHyperliquidPositions', r.getHyperliquidPositions);

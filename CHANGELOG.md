@@ -2,6 +2,13 @@
 
 All notable changes to `crypto-copilotkit-agent` are documented in this file.
 
+## 0.2.0 - 2026-12-22
+
+- Added pure zero-network `crypto-copilotkit-agent/analytics` subpath (`src/analytics.ts`) exporting `computeOrderBookImbalance`, `summariseCrossExchangeSpread`, `summariseCandles`, and `rankHyperliquidFundingExtremes`.
+- Added two typed CopilotKit Runtime backend actions (`analyseCrossExchangeSpread` and `analyseHyperliquidFundingExtremes`, bringing the total to 9 actions) with matching React Generative UI renderers in `crypto-copilotkit-agent/react`.
+- Added deterministic `node:test` unit test suite (`test/analytics.test.mjs`) wired into `npm test`, `prepublishOnly`, and Node 20/22 GitHub Actions CI.
+- Fixed the React hook import name in `README.md` (`useCryptoCopilotTools`) and expanded `src/smoke.ts` to verify live analytics actions alongside all 10 exchanges and the Hyperliquid `allMids` WebSocket.
+
 ## 0.1.1 - 2026-12-21
 
 - Added lazy per-exchange public Siebly REST client cache (`src/clients.ts`) with `getPublicClient()`, `getHyperliquidClient()`, `clearClientCache()`, and `publicClientCacheSize()`.

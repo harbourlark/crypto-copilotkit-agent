@@ -1,5 +1,9 @@
 import type { Action, Parameter } from '@copilotkit/shared';
 import {
+  rankHyperliquidFundingExtremes,
+  summariseCrossExchangeSpread,
+} from './analytics.js';
+import {
   compareTickers,
   EXCHANGE_DESCRIPTORS,
   fetchHyperliquidCandles,
@@ -45,6 +49,27 @@ export const compareCryptoPricesAction = defineAction({
   },
 });
 
+export const analyseCrossExchangeSpreadAction = defineAction({
+  name: 'analyseCrossExchangeSpread',
+  description:
+    'Compute cross-exchange spread analytics for a coin across up to 10 exchanges: cheapest ask venue, highest bid venue, cross-exchange spread in bps, dispersion in bps, and per-venue deviations from mean mid price.',
+  parameters: [
+    { name: 'symbol', type: 'string', description: 'Base asset, for example BTC, ETH or SOL', required: true },
+    {
+      name: 'exchanges',
+      type: 'string',
+      description: 'Optional comma separated exchange ids. Defaults to all: ' + ALL_EXCHANGES.join(', '),
+      required: false,
+    },
+  ],
+  handler: async ({ symbol, exchanges }) => {
+    const wanted = splitList(exchanges).filter(isExchangeId);
+    const list: readonly ExchangeId[] = wanted.length > 0 ? wanted : ALL_EXCHANGES;
+    const comparison = await compareTickers(symbol, list);
+    return summariseCrossExchangeSpread(comparison);
+  },
+});
+
 export const getHyperliquidFundingAction = defineAction({
   name: 'getHyperliquidFunding',
   description:
@@ -54,6 +79,21 @@ export const getHyperliquidFundingAction = defineAction({
     { name: 'limit', type: 'number', description: 'Maximum rows, sorted by 24h volume (default 10)', required: false },
   ],
   handler: async ({ coins, limit }) => fetchHyperliquidFunding(splitList(coins), limit ?? 10),
+});
+
+export const analyseHyperliquidFundingExtremesAction = defineAction({
+  name: 'analyseHyperliquidFundingExtremes',
+  description:
+    'Scan live Hyperliquid perpetual funding rates and rank the highest positive and most negative annualised funding markets with market-wide counts and average APR.',
+  parameters: [
+    { name: 'limit', type: 'number', description: 'Universe size sorted by 24h volume to scan (default 30, max 100)', required: false },
+    { name: 'topN', type: 'number', description: 'How many extreme markets to return per side (default 5)', required: false },
+  ],
+  handler: async ({ limit, topN }) => {
+    const universeSize = Math.min(Math.max(Math.floor(limit ?? 30), 1), 100);
+    const rows = await fetchHyperliquidFunding([], universeSize);
+    return rankHyperliquidFundingExtremes(rows, topN ?? 5);
+  },
 });
 
 export const getHyperliquidOrderbookAction = defineAction({
@@ -116,10 +156,12 @@ export const listSupportedExchangesAction = defineAction({
   handler: async () => EXCHANGE_DESCRIPTORS,
 });
 
-/** All seven backend actions, ready for new CopilotRuntime({ actions: cryptoActions }). */
+/** All nine backend actions, ready for new CopilotRuntime({ actions: cryptoActions }). */
 export const cryptoActions: Action<Parameter[]>[] = [
   compareCryptoPricesAction,
+  analyseCrossExchangeSpreadAction,
   getHyperliquidFundingAction,
+  analyseHyperliquidFundingExtremesAction,
   getHyperliquidOrderbookAction,
   getHyperliquidCandlesAction,
   getHyperliquidPositionsAction,
@@ -129,7 +171,9 @@ export const cryptoActions: Action<Parameter[]>[] = [
 
 export const CRYPTO_ACTION_NAMES = [
   'compareCryptoPrices',
+  'analyseCrossExchangeSpread',
   'getHyperliquidFunding',
+  'analyseHyperliquidFundingExtremes',
   'getHyperliquidOrderbook',
   'getHyperliquidCandles',
   'getHyperliquidPositions',

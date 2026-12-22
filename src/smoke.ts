@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import type { AddressInfo } from 'node:net';
 import {
+  analyseCrossExchangeSpreadAction,
+  analyseHyperliquidFundingExtremesAction,
   compareCryptoPricesAction,
   cryptoActions,
   getHyperliquidCandlesAction,
@@ -10,6 +12,7 @@ import {
   listSupportedExchangesAction,
   previewHyperliquidOrderAction,
 } from './actions.js';
+import { computeOrderBookImbalance, summariseCandles } from './analytics.js';
 import { clearClientCache, getHyperliquidClient, getPublicClient, publicClientCacheSize } from './clients.js';
 import { streamHyperliquidAllMids } from './market.js';
 import { COPILOTKIT_ENDPOINT, createCryptoCopilotServer } from './server.js';
@@ -117,7 +120,7 @@ async function main(): Promise<void> {
     try {
       const health = await fetch(base + '/health');
       const body: { ok: boolean; actions: string[] } = await health.json();
-      check('1a. /health', health.status === 200 && body.ok && body.actions.length === 7, 'actions=' + body.actions.join(','));
+      check('1a. /health', health.status === 200 && body.ok && body.actions.length === 9, 'actions=' + body.actions.join(','));
       const info = await fetch(base + COPILOTKIT_ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -141,7 +144,7 @@ async function main(): Promise<void> {
     }
   });
 
-  check('2. seven actions registered', cryptoActions.length === 7, cryptoActions.map((a) => a.name).join(', '));
+  check('2. nine actions registered', cryptoActions.length === 9, cryptoActions.map((a) => a.name).join(', '));
 
   await step('3. compareCryptoPrices', async () => {
     let res: CompareTickersResult = await compareCryptoPricesAction.handler?.({ symbol: 'BTC', exchanges: undefined });
@@ -162,15 +165,17 @@ async function main(): Promise<void> {
     check('4. Hyperliquid funding, mark and OI', rows.length === 4 && rows.every((r) => r.markPrice > 0 && r.openInterest > 0), rows.length + ' coins');
   });
 
-  await step('5. getHyperliquidOrderbook', async () => {
+  await step('5. getHyperliquidOrderbook + imbalance', async () => {
     const book: HyperliquidL2Book = await getHyperliquidOrderbookAction.handler?.({ coin: 'ETH', depth: 5 });
-    check('5. Hyperliquid ETH L2 book', book.bids.length > 0 && book.asks.length > 0, 'bid=' + book.bestBid + ' ask=' + book.bestAsk + ' spread=' + book.spreadBps + 'bps levels=' + book.bids.length + '/' + book.asks.length);
+    const imb = computeOrderBookImbalance(book, 5);
+    check('5. Hyperliquid ETH L2 book + analytics', book.bids.length > 0 && book.asks.length > 0 && imb.levelsEvaluated === 5, 'bid=' + book.bestBid + ' ask=' + book.bestAsk + ' spread=' + book.spreadBps + 'bps bias=' + imb.bias);
   });
 
-  await step('6. getHyperliquidCandles', async () => {
+  await step('6. getHyperliquidCandles + summary', async () => {
     const candles: HyperliquidCandle[] = await getHyperliquidCandlesAction.handler?.({ coin: 'BTC', interval: '1h', limit: 24 });
     const last = candles[candles.length - 1];
-    check('6. Hyperliquid BTC 1h candles', candles.length >= 20 && last !== undefined && last.close > 0, candles.length + ' candles, last close=' + last?.close + ' at ' + last?.isoTime);
+    const summary = summariseCandles(candles);
+    check('6. Hyperliquid BTC 1h candles + analytics', candles.length >= 20 && last !== undefined && last.close > 0 && summary.vwap !== null, candles.length + ' candles, last close=' + last?.close + ' vwap=' + summary.vwap);
   });
 
   await step('7. getHyperliquidPositions', async () => {
@@ -181,6 +186,16 @@ async function main(): Promise<void> {
   await step('8. previewHyperliquidOrder', async () => {
     const p: HyperliquidOrderPreview = await previewHyperliquidOrderAction.handler?.({ coin: 'BTC', side: 'buy', notionalUsd: 100, limitPrice: undefined, leverage: 3 });
     check('8. dry-run order preview', p.dryRun && p.size > 0 && p.request.symbol === 'BTC', 'size=' + p.size + ' px=' + p.limitPrice + ' notional=' + p.notionalUsd + ' margin=' + p.initialMarginUsd + ' warnings=' + p.warnings.length);
+  });
+
+  await step('8b. analyseCrossExchangeSpread + analyseHyperliquidFundingExtremes', async () => {
+    const spread = await analyseCrossExchangeSpreadAction.handler?.({ symbol: 'BTC', exchanges: 'hyperliquid,binance,okx' });
+    const extremes = await analyseHyperliquidFundingExtremesAction.handler?.({ limit: 20, topN: 3 });
+    check(
+      '8b. live analytics actions',
+      spread.exchangeCount === 3 && spread.meanMidPrice !== null && extremes.evaluatedCount === 20,
+      'dispersion=' + spread.dispersionBps + 'bps fundingMeanApr=' + extremes.meanAnnualisedPct + '%',
+    );
   });
 
   await step('9. listSupportedExchanges', async () => {
