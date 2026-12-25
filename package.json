@@ -30,7 +30,8 @@
     "LICENSE",
     "SECURITY.md",
     "CONTRIBUTING.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "llms.txt"
   ],
   "scripts": {
     "build": "tsc",
@@ -80,7 +81,14 @@
     "coinbase",
     "kraken",
     "htx",
-    "siebly"
+    "siebly",
+    "hyperliquid api",
+    "hyperliquid sdk",
+    "hyperliquid typescript sdk",
+    "hyperliquid javascript sdk",
+    "binance api",
+    "binance typescript sdk",
+    "crypto exchange api"
   ],
   "dependencies": {
     "@copilotkit/runtime": "^1.93.1",
